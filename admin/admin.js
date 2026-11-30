@@ -35,9 +35,11 @@ function cargarImagenesOriginales() {
     const productosOriginales = JSON.parse(html.slice(inicioArreglo, fin + 1));
     if (!Array.isArray(productosOriginales) || productosOriginales.length !== 225)
       throw new Error("No se encontraron los 225 productos originales");
+    // En el catálogo público se usa la versión recortada (cutout).
+    // Asociamos esa misma imagen al código para que el panel se vea igual.
     imagenesOriginales = new Map(productosOriginales
-      .filter(p => p.id && p.image)
-      .map(p => [p.id, p.image]));
+      .filter(p => p.id && (p.cutout || p.image))
+      .map(p => [p.id, p.cutout || p.image]));
     dibujarProductos();
   })().catch(error => {
     console.warn("ELEANA: no fue posible mostrar las fotografías originales", error);
