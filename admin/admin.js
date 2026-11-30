@@ -26,12 +26,15 @@ function cargarImagenesOriginales() {
     const respuesta = await fetch("../index.html", { cache: "force-cache" });
     if (!respuesta.ok) throw new Error("No se pudo consultar el catálogo original");
     const html = await respuesta.text();
-    const prefijo = "const products=";
-    const inicio = html.indexOf(prefijo);
-    const fin = html.indexOf("];", inicio);
-    if (inicio < 0 || fin < 0) throw new Error("No se encontró el inventario original");
-    // fin apunta a "];": el JSON termina en "]", sin incluir el punto y coma.
-    const productosOriginales = JSON.parse(html.slice(inicio + prefijo.length, fin + 1));
+    // El catálogo usa "const products = [...]" con espacios.
+    const coincidencia = /\bconst\s+products\s*=\s*\[/.exec(html);
+    if (!coincidencia) throw new Error("No se encontró el inventario original");
+    const inicioArreglo = coincidencia.index + coincidencia[0].length - 1;
+    const fin = html.indexOf("];", inicioArreglo);
+    if (fin < 0) throw new Error("No se encontró el final del inventario original");
+    const productosOriginales = JSON.parse(html.slice(inicioArreglo, fin + 1));
+    if (!Array.isArray(productosOriginales) || productosOriginales.length !== 225)
+      throw new Error("No se encontraron los 225 productos originales");
     imagenesOriginales = new Map(productosOriginales
       .filter(p => p.id && p.image)
       .map(p => [p.id, p.image]));
