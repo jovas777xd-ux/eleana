@@ -35,11 +35,11 @@ function cargarImagenesOriginales() {
     const productosOriginales = JSON.parse(html.slice(inicioArreglo, fin + 1));
     if (!Array.isArray(productosOriginales) || productosOriginales.length !== 225)
       throw new Error("No se encontraron los 225 productos originales");
-    // En el catálogo público se usa la versión recortada (cutout).
-    // Asociamos esa misma imagen al código para que el panel se vea igual.
+    // "cutout" NO es una URL: son variables CSS del recorte.
+    // El catálogo público usa p.image como src y p.cutout como estilo del contenedor.
     imagenesOriginales = new Map(productosOriginales
-      .filter(p => p.id && (p.cutout || p.image))
-      .map(p => [p.id, p.cutout || p.image]));
+      .filter(p => p.id && p.image)
+      .map(p => [p.id, { image: p.image, cutout: p.cutout || "" }]));
     dibujarProductos();
   })().catch(error => {
     console.warn("ELEANA: no fue posible mostrar las fotografías originales", error);
@@ -374,15 +374,48 @@ function dibujarProductos() {
     fila.className = "product-row";
     const miniatura = document.createElement("div");
     miniatura.className = "product-thumb";
-    const foto = esURLFotoSegura(producto.imagen)
-      ? producto.imagen
-      : imagenesOriginales.get(producto.codigo);
+    const original = imagenesOriginales.get(producto.codigo);
+    const fotoGuardada = esURLFotoSegura(producto.imagen) ? producto.imagen : "";
+    const foto = fotoGuardada || original?.image || "";
+
+    // Aplicar las mismas tres variables CSS de recorte que usa el público.
+    // Sin recorte cuando la foto fue sustituida por una nueva en Supabase.
+    function mostrarRecorte(corte) {
+      miniatura.classList.remove("cutout");
+      miniatura.style.removeProperty("--cut-width");
+      miniatura.style.removeProperty("--cut-translate");
+      miniatura.style.removeProperty("--cut-polygon");
+      if (!corte) return;
+      const valores = Object.fromEntries(
+        [...corte.matchAll(/--cut-(width|translate|polygon):([^;]+);?/g)]
+          .map(x => [x[1], x[2].trim()])
+      );
+      if (!valores.width || !valores.translate || !valores.polygon) return;
+      miniatura.style.setProperty("--cut-width", valores.width);
+      miniatura.style.setProperty("--cut-translate", valores.translate);
+      miniatura.style.setProperty("--cut-polygon", valores.polygon);
+      miniatura.classList.add("cutout");
+    }
+
     if (esURLFotoSegura(foto)) {
       const img = document.createElement("img");
-      img.src = foto;
       img.alt = "";
       img.loading = "lazy";
+      img.decoding = "async";
       miniatura.append(img);
+      mostrarRecorte(!fotoGuardada ? original?.cutout : "");
+      // Si falla la URL subida a Supabase, recuperar la imagen original.
+      img.addEventListener("error", () => {
+        if (fotoGuardada && original?.image && !img.dataset.recuperada) {
+          img.dataset.recuperada = "1";
+          mostrarRecorte(original.cutout);
+          img.src = original.image;
+        } else {
+          miniatura.classList.remove("cutout");
+          miniatura.textContent = "Sin foto";
+        }
+      });
+      img.src = foto;
     } else miniatura.textContent = "Sin foto";
 
     const detalle = document.createElement("div");
